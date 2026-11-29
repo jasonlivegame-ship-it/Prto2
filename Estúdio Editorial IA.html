@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Estúdio Editorial IA — Copiloto de Revisão e Triagem</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Playfair Display (Editorial Serif) & Plus Jakarta Sans (Legibilidade) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Mammoth.js para leitura de arquivos Word (.docx) direto no navegador -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    
+    <!-- Marked.js para renderização limpa de Markdown -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- Phosphor Icons para ícones elegantes -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        serif: ['"Playfair Display"', 'Georgia', 'serif'],
+                        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        paper: {
+                            50: '#FDFBF7',
+                            100: '#F7F3EB',
+                            200: '#EFE8DA',
+                            300: '#E2D6C1',
+                        },
+                        forest: {
+                            800: '#1E3A34',
+                            900: '#142925',
+                            950: '#0D1C19',
+                        },
+                        terracotta: {
+                            500: '#C86D51',
+                            600: '#B55B40',
+                            700: '#9A4931',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #FDFBF7;
+            color: #1F2937;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Estilização Editorial para o Resultado Gerado */
+        .editorial-prose h1, .editorial-prose h2, .editorial-prose h3 {
+            font-family: 'Playfair Display', Georgia, serif;
+            color: #142925;
+            font-weight: 700;
+            margin-top: 1.5rem;
+            margin-bottom: 0.75rem;
+        }
+        .editorial-prose h2 {
+            font-size: 1.25rem;
+            border-bottom: 1px solid #EFE8DA;
+            padding-bottom: 0.35rem;
+        }
+        .editorial-prose h3 {
+            font-size: 1.05rem;
+            color: #1E3A34;
+        }
+        .editorial-prose p {
+            margin-bottom: 0.85rem;
+            line-height: 1.7;
+            color: #2D3748;
+        }
+        .editorial-prose ul, .editorial-prose ol {
+            margin-left: 1.25rem;
+            margin-bottom: 1rem;
+            list-style-type: disc;
+        }
+        .editorial-prose li {
+            margin-bottom: 0.45rem;
+            line-height: 1.6;
+        }
+        .editorial-prose strong {
+            color: #9A4931;
+            background-color: #FEF3EE;
+            padding: 0.05rem 0.25rem;
+            border-radius: 0.25rem;
+            font-weight: 600;
+        }
+        .editorial-prose blockquote {
+            border-left: 3px solid #C86D51;
+            background-color: #F7F3EB;
+            padding: 0.75rem 1rem;
+            margin: 1rem 0;
+            border-radius: 0 0.5rem 0.5rem 0;
+            font-style: italic;
+            color: #1E3A34;
+        }
+        .editorial-prose code {
+            background-color: #EFE8DA;
+            padding: 0.15rem 0.35rem;
+            border-radius: 0.25rem;
+            font-size: 0.875em;
+        }
+
+        /* Barra de rolagem discreta */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F7F3EB;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #D5C8B2;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #B5A48B;
+        }
+
+        @keyframes pulseSubtle {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .animate-pulse-subtle {
+            animation: pulseSubtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-terracotta-500 selection:text-white">
+
+    <!-- Notificação Toast (Substitui alert()) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Cabeçalho Principal -->
+    <header class="bg-forest-900 text-paper-50 border-b border-forest-800 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+            <!-- Marca -->
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-terracotta-500 flex items-center justify-center text-white shadow-inner shrink-0">
+                    <i class="ph-fill ph-feather text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-serif text-lg sm:text-xl font-bold tracking-tight leading-none text-paper-50">
+                        Estúdio Editorial <span class="text-terracotta-500 italic font-normal">IA</span>
+                    </h1>
+                    <p class="text-[11px] text-paper-300 hidden sm:block mt-0.5">Copiloto de Triagem, Orçamento e Revisão Textual</p>
+                </div>
+            </div>
+
+            <!-- Ações do Topo -->
+            <div class="flex items-center gap-2">
+                <button onclick="toggleHistoryModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-forest-800 hover:bg-forest-800/80 text-paper-100 border border-forest-800 transition cursor-pointer" title="Histórico de Análises">
+                    <i class="ph ph-clock-counter-clockwise text-base text-terracotta-500"></i>
+                    <span>Histórico</span>
+                    <span id="history-badge" class="hidden bg-terracotta-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+                </button>
+
+                <button onclick="openSettingsModal(false)" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-forest-800 hover:bg-forest-800/80 text-paper-100 border border-forest-800 transition cursor-pointer" title="Configurações da API">
+                    <i class="ph ph-gear text-base text-paper-300"></i>
+                    <span id="api-status-label" class="hidden md:inline">Configurar API</span>
+                    <span id="api-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400" title="Chave não configurada neste aparelho"></span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Banner Discreto de Aviso Quando Sem Chave Salva -->
+    <div id="api-reminder-banner" class="hidden bg-terracotta-500/12 border-b border-terracotta-500/30 text-forest-950">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+                <i class="ph-fill ph-key text-base text-terracotta-600 shrink-0"></i>
+                <span>Para usar neste aparelho (celular ou notebook), configure sua chave da API Gemini uma única vez.</span>
+            </div>
+            <button onclick="openSettingsModal(true)" class="font-bold text-terracotta-700 hover:underline cursor-pointer">
+                Configurar agora →
+            </button>
+        </div>
+    </div>
+
+    <!-- Seletor de Modo de Trabalho (Abas Principais) -->
+    <div class="bg-paper-100 border-b border-paper-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-3xl mx-auto">
+                <!-- Aba 1: Triagem e Orçamento -->
+                <button id="tab-triage" onclick="switchMode('triage')" class="mode-tab active flex items-center gap-3 p-3 rounded-2xl border-2 text-left transition-all cursor-pointer bg-white border-forest-900 shadow-sm">
+                    <div class="w-10 h-10 rounded-xl bg-forest-900 text-paper-50 flex items-center justify-center shrink-0">
+                        <i class="ph-fill ph-magnifying-glass text-xl"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-sm text-forest-950 truncate">1. Triagem & Orçamento</span>
+                            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-paper-200 text-forest-900">Uso Interno</span>
+                        </div>
+                        <p class="text-xs text-gray-500 truncate mt-0.5">Diagnóstico de esforço, horas e ganchos para WhatsApp</p>
+                    </div>
+                </button>
+
+                <!-- Aba 2: Copiloto de Revisão -->
+                <button id="tab-revision" onclick="switchMode('revision')" class="mode-tab flex items-center gap-3 p-3 rounded-2xl border-2 text-left transition-all cursor-pointer bg-paper-50/70 border-paper-200 hover:border-paper-300">
+                    <div class="w-10 h-10 rounded-xl bg-terracotta-500 text-white flex items-center justify-center shrink-0">
+                        <i class="ph-fill ph-pen-nib text-xl"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-sm text-forest-950 truncate">2. Copiloto de Revisão</span>
+                            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-terracotta-500/15 text-terracotta-700">Livros & TCC</span>
+                        </div>
+                        <p class="text-xs text-gray-500 truncate mt-0.5">Gramática, copidesque fino, normas ABNT e texto revisado</p>
+                    </div>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Área Principal de Trabalho (Split View no Desktop, Empilhado no Mobile) -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- COLUNA ESQUERDA: Entrada de Texto e Controles (5 colunas no desktop) -->
+            <section class="lg:col-span-5 bg-white rounded-3xl border border-paper-200 shadow-sm p-4 sm:p-6 flex flex-col gap-4">
+                
+                <!-- Título Dinâmico da Coluna + Upload -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 id="input-section-title" class="font-serif text-lg font-bold text-forest-950">Material do Cliente</h2>
+                        <p id="input-section-subtitle" class="text-xs text-gray-500">Cole o trecho ou envie um arquivo (.docx, .txt, .md)</p>
+                    </div>
+
+                    <!-- Botão Upload de Arquivo -->
+                    <label for="file-upload" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-paper-100 hover:bg-paper-200 text-forest-900 text-xs font-semibold border border-paper-300 transition cursor-pointer">
+                        <i class="ph-bold ph-upload-simple text-sm text-terracotta-600"></i>
+                        <span>Carregar Arquivo</span>
+                        <input id="file-upload" type="file" accept=".txt,.md,.docx" class="hidden" onchange="handleFileUpload(event)">
+                    </label>
+                </div>
+
+                <!-- Seletor de Perfil (Exibido apenas no Modo 2: Copiloto de Revisão) -->
+                <div id="revision-profile-box" class="hidden bg-paper-50 p-3 rounded-2xl border border-paper-200">
+                    <label for="genre-select" class="block text-xs font-bold text-forest-900 uppercase tracking-wider mb-1.5">
+                        Perfil do Texto para Revisão:
+                    </label>
+                    <select id="genre-select" class="w-full bg-white border border-paper-300 rounded-xl px-3 py-2.5 text-sm font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-terracotta-500">
+                        <option value="TCC / Acadêmico (Normas ABNT / APA)">🎓 TCC / Artigo Acadêmico (Foco ABNT/APA e rigor formal)</option>
+                        <option value="Livro / Obra Literária (Ficção ou Não Ficção)">📚 Livro / Obra Literária (Preservar estilo, ritmo e voz)</option>
+                        <option value="Texto Geral / Corporativo / Redação">✍️ Texto Geral / Redação / Corporativo (Clareza e fluidez)</option>
+                    </select>
+                </div>
+
+                <!-- Indicador de Arquivo Carregado -->
+                <div id="file-badge" class="hidden items-center justify-between bg-emerald-50 border border-emerald-200 text-emerald-900 px-3 py-2 rounded-xl text-xs">
+                    <div class="flex items-center gap-2 truncate">
+                        <i class="ph-fill ph-file-doc text-base text-emerald-700 shrink-0"></i>
+                        <span id="file-name-display" class="font-medium truncate">arquivo.docx</span>
+                    </div>
+                    <button onclick="clearInput()" class="text-emerald-700 hover:text-emerald-950 font-bold ml-2 cursor-pointer">Remover</button>
+                </div>
+
+                <!-- Campo de Texto (Textarea) -->
+                <div class="relative">
+                    <textarea 
+                        id="source-text" 
+                        rows="12"
+                        oninput="updateMetrics()"
+                        placeholder="Cole aqui o texto do TCC, capítulo do livro ou rascunho do cliente..."
+                        class="w-full rounded-2xl bg-paper-50/60 border border-paper-300 p-4 text-sm text-gray-800 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-forest-900/20 focus:border-forest-900 transition resize-y min-h-[240px] sm:min-h-[300px]"
+                    ></textarea>
+                    
+                    <button id="btn-clear-text" onclick="clearInput()" class="hidden absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-white/90 hover:bg-red-50 text-gray-500 hover:text-red-600 border border-paper-200 text-xs font-medium shadow-sm transition cursor-pointer">
+                        Limpar
+                    </button>
+                </div>
+
+                <!-- Barra de Métricas Instantâneas (Palavras, Caracteres, Laudas) -->
+                <div class="grid grid-cols-3 gap-2 bg-paper-100 p-3 rounded-2xl border border-paper-200 text-center">
+                    <div class="bg-white rounded-xl py-2 px-1 border border-paper-200/70">
+                        <span id="metric-words" class="block font-serif text-base sm:text-lg font-bold text-forest-950">0</span>
+                        <span class="text-[11px] text-gray-500 font-medium">Palavras</span>
+                    </div>
+                    <div class="bg-white rounded-xl py-2 px-1 border border-paper-200/70">
+                        <span id="metric-chars" class="block font-serif text-base sm:text-lg font-bold text-forest-950">0</span>
+                        <span class="text-[11px] text-gray-500 font-medium">Caracteres</span>
+                    </div>
+                    <div class="bg-white rounded-xl py-2 px-1 border border-paper-200/70" title="Lauda padrão editorial: 1.250 caracteres com espaços">
+                        <span id="metric-laudas" class="block font-serif text-base sm:text-lg font-bold text-terracotta-600">0,0</span>
+                        <span class="text-[11px] text-gray-500 font-medium">Laudas (1.250)</span>
+                    </div>
+                </div>
+
+                <!-- Botão Principal de Execução -->
+                <button 
+                    id="btn-analyze" 
+                    onclick="runAnalysis()" 
+                    class="w-full py-3.5 px-5 rounded-2xl bg-forest-900 hover:bg-forest-800 active:scale-[0.99] text-paper-50 font-semibold text-sm sm:text-base shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2.5 cursor-pointer"
+                >
+                    <i id="btn-analyze-icon" class="ph-fill ph-sparkle text-lg text-terracotta-500"></i>
+                    <span id="btn-analyze-text">Gerar Diagnóstico para Orçamento</span>
+                </button>
+
+                <!-- Dica de Uso Rápido -->
+                <p class="text-[11px] text-center text-gray-400">
+                    Dica: Para livros inteiros, revise capítulo por capítulo para maior precisão.
+                </p>
+            </section>
+
+            <!-- COLUNA DIREITA: Parecer e Resultado da IA (7 colunas no desktop) -->
+            <section class="lg:col-span-7 bg-white rounded-3xl border border-paper-200 shadow-sm min-h-[420px] lg:min-h-[600px] flex flex-col overflow-hidden">
+                
+                <!-- Barra Superior do Resultado -->
+    <!-- MODAL DE CONFIGURAÇÕES / PRIMEIRO ACESSO (Para salvar e testar chave API) -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-forest-950/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 border border-paper-200 shadow-2xl my-auto">
+            <div class="flex items-start justify-between gap-3 mb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-xl bg-paper-100 border border-paper-200 flex items-center justify-center text-forest-900 shrink-0">
+                        <i class="ph-fill ph-key text-xl text-terracotta-600"></i>
+                    </div>
+                    <div>
+                        <span id="settings-badge" class="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-terracotta-500/15 text-terracotta-700 mb-0.5">
+                            Configuração do Aparelho
+                        </span>
+                        <h3 id="settings-modal-title" class="font-serif text-lg sm:text-xl font-bold text-forest-950 leading-tight">
+                            Conectar Chave da API Gemini
+                        </h3>
+                    </div>
+                </div>
+                <button onclick="closeSettingsModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-paper-100 cursor-pointer" title="Fechar">
+                    <i class="ph-bold ph-x text-lg"></i>
+                </button>
+            </div>
+
+            <p id="settings-modal-desc" class="text-xs sm:text-sm text-gray-600 leading-relaxed mb-4">
+                Cole sua chave do Google AI Studio abaixo. Ela fica salva apenas neste navegador (celular ou notebook) para adiantar suas triagens e revisões.
+            </p>
+
+            <div class="space-y-4">
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="custom-api-key" class="block text-xs font-bold text-forest-900">
+                            Chave da API Google Gemini
+                        </label>
+                        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-terracotta-600 hover:underline inline-flex items-center gap-1">
+                            <span>Pegar no AI Studio</span>
+                            <i class="ph-bold ph-arrow-square-out"></i>
+                        </a>
+                    </div>
+
+                    <div class="relative flex items-center">
+                        <input 
+                            type="password" 
+                            id="custom-api-key" 
+                            oninput="resetConnectionFeedback()"
+                            placeholder="AIzaSy..." 
+                            autocomplete="off"
+                            class="w-full rounded-xl border border-paper-300 bg-paper-50 pl-3.5 pr-11 py-2.5 text-sm text-gray-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-forest-900"
+                        >
+                        <button 
+                            type="button" 
+                            onclick="toggleApiKeyVisibility()" 
+                            class="absolute right-2.5 p-1.5 rounded-lg text-gray-500 hover:text-forest-900 hover:bg-paper-200/60 transition cursor-pointer"
+                            title="Mostrar ou ocultar chave"
+                        >
+                            <i id="toggle-key-icon" class="ph ph-eye text-lg"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Feedback do Teste de Conexão -->
+                <div id="api-test-feedback" class="hidden rounded-xl p-3 text-xs font-medium border"></div>
+
+                <!-- Botão Testar Conexão -->
+                <div class="flex items-center justify-between gap-2 bg-paper-50 p-3 rounded-2xl border border-paper-200">
+                    <div class="text-xs text-gray-600">
+                        <span class="font-semibold text-forest-950 block">Validar antes de salvar</span>
+                        <span class="text-[11px] text-gray-500">Confirma se a chave responde corretamente.</span>
+                    </div>
+                    <button 
+                        type="button" 
+                        id="btn-test-connection" 
+                        onclick="testApiConnection()" 
+                        class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-paper-100 text-forest-900 border border-paper-300 text-xs font-semibold shadow-2xs transition cursor-pointer"
+                    >
+                        <i id="btn-test-icon" class="ph-bold ph-plugs-connected text-sm text-terracotta-600"></i>
+                        <span id="btn-test-text">Testar conexão</span>
+                    </button>
+                </div>
+
+                <!-- Orientações Práticas: Aparelhos e Atalho no Celular -->
+                <div class="bg-paper-100/80 p-3.5 rounded-2xl border border-paper-200 text-[11px] text-gray-600 space-y-1.5">
+                    <div class="flex items-start gap-2">
+                        <i class="ph-fill ph-devices text-sm text-forest-900 shrink-0 mt-0.5"></i>
+                        <span><strong>Celular e Notebook:</strong> A chave fica salva localmente neste navegador. Se usar nos dois aparelhos, basta configurar uma vez em cada um.</span>
+                    </div>
+                    <div class="flex items-start gap-2">
+                        <i class="ph-fill ph-device-mobile text-sm text-terracotta-600 shrink-0 mt-0.5"></i>
+                        <span><strong>Atalho no celular:</strong> No navegador, toque em compartilhar/menu e escolha <em>"Adicionar à Tela de Início"</em> para abrir como aplicativo.</span>
+                    </div>
+                </div>
+
+                <!-- Ações do Modal -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button type="button" onclick="clearApiKey()" class="px-3 py-2 rounded-xl text-xs font-semibold text-gray-500 hover:text-red-700 hover:bg-red-50 transition cursor-pointer">
+                        Limpar chave
+                    </button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeSettingsModal()" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-paper-100 transition cursor-pointer">
+                            Fechar
+                        </button>
+                        <button type="button" onclick="saveAndStart()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-forest-900 hover:bg-forest-800 text-paper-50 shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                            <i class="ph-bold ph-check text-sm text-terracotta-500"></i>
+                            <span>Salvar e começar</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE HISTÓRICO -->
+    <div id="history-modal" class="hidden fixed inset-0 z-50 bg-forest-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col border border-paper-200 shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 bg-paper-100 border-b border-paper-200 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <i class="ph-fill ph-clock-counter-clockwise text-xl text-terracotta-600"></i>
+                    <h3 class="font-serif text-lg font-bold text-forest-950">Histórico Recente</h3>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="clearHistory()" class="text-xs font-semibold text-red-600 hover:underline px-2 py-1 cursor-pointer">Limpar Tudo</button>
+                    <button onclick="toggleHistoryModal()" class="p-1.5 rounded-lg text-gray-500 hover:text-gray-800 hover:bg-paper-200 cursor-pointer">
+                        <i class="ph-bold ph-x text-lg"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div id="history-list" class="p-4 sm:p-6 overflow-y-auto space-y-3 flex-1">
+                <!-- Itens do histórico injetados via JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Rodapé Discreto -->
+    <footer class="border-t border-paper-200 bg-paper-50 py-4 px-4 text-center text-xs text-gray-400">
+        Estúdio Editorial IA • Ferramenta de apoio à revisão humana, preparação de originais e normalização acadêmica.
+    </footer>
+
+    <script>
+        // =========================================================================
+        // ESTADO GLOBAL DA APLICAÇÃO
+        // =========================================================================
+        const defaultApiKey = ""; // Preenchido automaticamente quando houver chave embutida no ambiente
+        let currentMode = 'triage'; // 'triage' ou 'revision'
+        let lastMarkdownResult = '';
+        let historyItems = JSON.parse(localStorage.getItem('estudio_editorial_history') || '[]');
+
+        function getSavedApiKey() {
+            return (localStorage.getItem('estudio_gemini_api_key') || '').trim();
+        }
+
+        function getActiveApiKey() {
+            const saved = getSavedApiKey();
+            return saved || defaultApiKey.trim();
+        }
+
+        function updateApiStatusUI() {
+            const saved = getSavedApiKey();
+            const hasAnyKey = Boolean(saved || defaultApiKey.trim());
+            const dot = document.getElementById('api-status-dot');
+            const label = document.getElementById('api-status-label');
+            const banner = document.getElementById('api-reminder-banner');
+
+            if (saved) {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+                dot.title = "Chave API salva neste aparelho";
+                if (label) label.textContent = "API Conectada";
+                banner.classList.add('hidden');
+            } else if (hasAnyKey) {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+                dot.title = "API ativa neste ambiente";
+                if (label) label.textContent = "Configurações";
+                banner.classList.add('hidden');
+            } else {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
+                dot.title = "Chave API não configurada neste aparelho";
+                if (label) label.textContent = "Configurar API";
+                banner.classList.remove('hidden');
+            }
+        }
+
+        // Inicialização ao carregar a página
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedKey = getSavedApiKey();
+            if (savedKey) {
+                document.getElementById('custom-api-key').value = savedKey;
+            }
+            updateApiStatusUI();
+            updateHistoryBadge();
+
+            // Abre automaticamente o modal de primeiro acesso quando não há chave salva nem padrão
+            if (!savedKey && !defaultApiKey.trim()) {
+                openSettingsModal(true);
+            }
+        });
+
+        // =========================================================================
+        // NAVEGAÇÃO ENTRE MODOS (TRIAGEM VS REVISÃO)
+        // =========================================================================
+        function switchMode(mode) {
+            currentMode = mode;
+            const tabTriage = document.getElementById('tab-triage');
+            const tabRevision = document.getElementById('tab-revision');
+            const revisionProfileBox = document.getElementById('revision-profile-box');
+            const inputTitle = document.getElementById('input-section-title');
+            const inputSubtitle = document.getElementById('input-section-subtitle');
+            const btnText = document.getElementById('btn-analyze-text');
+            const btnIcon = document.getElementById('btn-analyze-icon');
+            const btnAnalyze = document.getElementById('btn-analyze');
+            const outputHeader = document.getElementById('output-header-title');
+
+            if (mode === 'triage') {
+                // Estilizar Aba Triagem Ativa
+                tabTriage.className = "mode-tab active flex items-center gap-3 p-3 rounded-2xl border-2 text-left transition-all cursor-pointer bg-white border-forest-900 shadow-sm";
+                tabRevision.className = "mode-tab flex items-center gap-3 p-3 rounded-2xl border-2 text-left transition-all cursor-pointer bg-paper-50/70 border-paper-200 hover:border-paper-300";
+                
+                revisionProfileBox.classList.add('hidden');
+                inputTitle.textContent = "Material do Cliente para Orçar";
+                inputSubtitle.textContent = "Cole uma amostra ou o arquivo completo para diagnosticar o esforço";
+                btnText.textContent = "Gerar Diagnóstico para Orçamento";
+                btnIcon.className = "ph-fill ph-magnifying-glass text-lg text-terracotta-500";
+                btnAnalyze.className = "w-full py-3.5 px-5 rounded-2xl bg-forest-900 hover:bg-forest-800 active:scale-[0.99] text-paper-50 font-semibold text-sm sm:text-base shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2.5 cursor-pointer";
+                outputHeader.textContent = "Parecer de Triagem & Orçamento (Uso Interno)";
+            } else {
+                // Estilizar Aba Revisão Ativa
+                tabRevision.className = "mode-tab active flex items-center gap-3 p-3 rounded-2xl border-2 text-left transition-all cursor-pointer bg-white border-terracotta-500 shadow-sm";
+                tabTriage.className = "mode-tab flex items-center gap-3 p-3 rounded-2xl border-2 text-left transition-all cursor-pointer bg-paper-50/70 border-paper-200 hover:border-paper-300";
+                
+                revisionProfileBox.classList.remove('hidden');
+                inputTitle.textContent = "Trecho ou Capítulo para Revisão";
+                inputSubtitle.textContent = "Selecione o perfil abaixo e envie o bloco de texto";
+                btnText.textContent = "Iniciar Revisão Editorial";
+                btnIcon.className = "ph-fill ph-pen-nib text-lg text-white";
+                btnAnalyze.className = "w-full py-3.5 px-5 rounded-2xl bg-terracotta-600 hover:bg-terracotta-700 active:scale-[0.99] text-white font-semibold text-sm sm:text-base shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2.5 cursor-pointer";
+                outputHeader.textContent = "Relatório de Revisão & Texto Sugerido";
+            }
+        }
+
+        // =========================================================================
+        // MÉTRICAS INSTANTÂNEAS E LEITURA DE ARQUIVOS (.DOCX, .TXT, .MD)
+        // =========================================================================
+        function updateMetrics() {
+            const text = document.getElementById('source-text').value;
+            const chars = text.length;
+            const trimmed = text.trim();
+            const words = trimmed ? trimmed.split(/\s+/).length : 0;
+            // Lauda padrão editorial no Brasil: 1.250 caracteres com espaços
+            const laudas = (chars / 1250).toFixed(1).replace('.', ',');
+
+            document.getElementById('metric-words').textContent = words.toLocaleString('pt-BR');
+            document.getElementById('metric-chars').textContent = chars.toLocaleString('pt-BR');
+            document.getElementById('metric-laudas').textContent = laudas;
+
+            const btnClear = document.getElementById('btn-clear-text');
+            if (chars > 0) {
+                btnClear.classList.remove('hidden');
+            } else {
+                btnClear.classList.add('hidden');
+            }
+        }
+
+        function clearInput() {
+            document.getElementById('source-text').value = '';
+            document.getElementById('file-upload').value = '';
+            document.getElementById('file-badge').classList.add('hidden');
+            document.getElementById('file-badge').classList.remove('flex');
+            updateMetrics();
+        }
+
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const fileName = file.name;
+            const extension = fileName.split('.').pop().toLowerCase();
+
+            try {
+                let extractedText = '';
+
+                if (extension === 'txt' || extension === 'md') {
+                    extractedText = await file.text();
+                } else if (extension === 'docx') {
+                    showToast('Extraindo texto do arquivo Word...', 'info');
+                    const arrayBuffer = await file.arrayBuffer();
+                    const result = await mammoth.extractRawText({ arrayBuffer: arrayBuffer });
+                    extractedText = result.value;
+                } else {
+                    showToast('Formato não suportado. Use .docx, .txt ou .md.', 'error');
+                    return;
+                }
+
+                if (!extractedText.trim()) {
+                    showToast('O arquivo parece estar vazio ou protegido.', 'error');
+                    return;
+                }
+
+                document.getElementById('source-text').value = extractedText;
+                document.getElementById('file-name-display').textContent = fileName;
+                document.getElementById('file-badge').classList.remove('hidden');
+                document.getElementById('file-badge').classList.add('flex');
+                updateMetrics();
+                showToast(`Arquivo "${fileName}" carregado com sucesso!`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('Não foi possível ler este arquivo. Tente copiar e colar o texto.', 'error');
+            }
+        }
+
+        // =========================================================================
+        // CONSTRUÇÃO DOS PROMPTS ESPECIALIZADOS
+        // =========================================================================
+        function buildSystemPrompt(mode, genre) {
+            if (mode === 'triage') {
+                return `Você é um assistente sênior de triagem editorial e análise de complexidade textual, atuando exclusivamente nos bastidores para apoiar uma profissional experiente de redação, revisão de livros e revisão de TCCs.
+
+Sua função NÃO é reescrever o texto agora, mas diagnosticar o material enviado pelo potencial cliente para que a profissional possa calcular seu esforço real e definir seu preço personalizado com segurança.
+
+Responda em Português do Brasil, com formatação Markdown limpa e organizada exatamente nesta estrutura:
+
+## 1. Diagnóstico de Complexidade (Nível de Intervenção)
+Classifique o texto em um dos três níveis (destaque o escolhido em negrito) e justifique em 2 ou 3 linhas:
+- **NÍVEL LEVE:** Apenas revisão gramatical, ortográfica e de digitação; texto fluido e bem estruturado.
+- **NÍVEL MÉDIO:** Exige ajustes de coesão, clareza, eliminação de repetições e padronização de estilo.
+- **NÍVEL PESADO:** Exige copidesque profundo, reestruturação de frases confusas, reorganização lógica ou forte adequação às normas.
+
+## 2. Pontos Críticos Encontrados (Checklist Técnico)
+Liste os principais problemas detectados com exemplos reais extraídos do texto:
+- **Gramática e Norma Culta:** Concordância, pontuação, crase e regência.
+- **Fluidez e Vícios de Linguagem:** Ecos (repetições próximas), gerundismo, parágrafos longos ou truncados.
+- **Estrutura e Normas:** Para TCC: falhas visíveis em citações, referências ou linguagem coloquial; para livros: ritmo, tom e continuidade.
+- **Sinais de Texto Gerado por IA sem Revisão:** Aponte se há padrões robóticos, excesso de conectivos clichês ou falta de profundidade.
+
+## 3. Estimativa de Esforço (Para Precificação Interna)
+- Estime uma faixa realista de **horas de trabalho** necessárias para uma revisão humana minuciosa deste material (considere o volume informado nos metadados).
+- Alerte sobre possíveis "armadilhas" que podem exigir mais tempo (ex: citações fora do padrão, referências incompletas, reescrita pesada).
+
+## 4. Ganchos de Autoridade para a Proposta Comercial (WhatsApp)
+Escreva **3 observações técnicas curtas, elegantes e acolhedoras** (prontas para copiar e colar na conversa com o cliente) que demonstrem que ela já analisou o material com atenção e justifiquem o valor personalizado do serviço, sem soar arrogante.`;
+            } else {
+                return `Você é um preparador de originais e revisor editorial de alto nível, especializado na norma culta da Língua Portuguesa (Acordo Ortográfico vigente), estilo literário e normas acadêmicas (ABNT/APA).
+
+O perfil selecionado pela profissional para este texto é: **${genre}**.
+
+Sua missão é atuar como copiloto na revisão, mantendo rigorosamente a voz, o estilo e a intenção original do autor. Nunca transforme o texto em algo genérico.
+
+Entregue a análise em Português do Brasil, organizada exatamente nesta estrutura Markdown:
+
+## 1. Correções Objetivas (Gramática e Norma Culta)
+Liste apenas erros reais de ortografia, acentuação, pontuação, crase, regência e concordância no formato:
+- **[Trecho Original]** → **[Sugestão Corrigida]** *(Motivo breve)*
+
+## 2. Sugestões de Estilo, Fluidez e Clareza (Copidesque)
+Aponte frases ambíguas, parágrafos truncados, repetições de palavras próximas (ecos) e excesso de voz passiva ou gerúndio, apresentando alternativas elegantes que preservam o vocabulário do autor.
+
+## 3. Checagem Específica (${genre})
+- Se for **TCC / Acadêmico**: Aponte trechos com linguagem coloquial/opinativa inadequada, falhas de coesão entre parágrafos e incoerências nas chamadas de citação (autor/ano).
+- Se for **Livro / Literário**: Aponte quebras de ritmo, falhas de continuidade ou trechos onde a leitura perde força narrativa.
+- Se for **Texto Geral / Corporativo**: Avalie clareza da mensagem, objetividade e impacto ao leitor.
+
+## 4. Texto Revisado (Sugestão Limpa)
+Entregue o texto completo deste bloco já com as correções objetivas aplicadas, destacando em **negrito** apenas as palavras ou expressões que foram alteradas ou inseridas, para facilitar a conferência visual rápida da revisora.`;
+            }
+        }
+
+        // =========================================================================
+        // CHAMADA À API GEMINI COM EXPONENTIAL BACKOFF
+        // =========================================================================
+        async function requestGeminiContent(apiKey, systemPrompt, userContent, maxTokens = null) {
+            const model = 'gemini-3-flash-preview';
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+            const generationConfig = {
+                temperature: 0.35
+            };
+            if (maxTokens) {
+                generationConfig.maxOutputTokens = maxTokens;
+            }
+
+            const payload = {
+                contents: [{
+                    parts: [{ text: userContent }]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+                generationConfig
+            };
+
+            const delays = [1000, 2000, 4000, 8000];
+            let lastError = null;
+
+            for (let attempt = 0; attempt <= delays.length; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        const errData = await response.json().catch(() => ({}));
+                        const errMsg = errData?.error?.message || `Erro HTTP ${response.status}`;
+                        if (response.status === 400 || response.status === 401 || response.status === 403) {
+                            throw new Error(`Chave inválida ou sem permissão (${errMsg}). Verifique em Configurações.`);
+                        }
+                        throw new Error(errMsg);
+                    }
+
+                    const data = await response.json();
+                    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (!text) {
+                        throw new Error("A resposta da IA veio vazia. Tente novamente com um trecho menor.");
+                    }
+                    return text;
+                } catch (err) {
+                    lastError = err;
+                    if (attempt < delays.length && !err.message.includes('Chave inválida')) {
+                        await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+                    } else {
+                        break;
+                    }
+                }
+            }
+            throw lastError;
+        }
+
+        async function callGeminiAPI(systemPrompt, userContent) {
+            const activeKey = getActiveApiKey();
+            if (!activeKey) {
+                openSettingsModal(true);
+                throw new Error("Configure sua chave da API Gemini para continuar.");
+            }
+            return requestGeminiContent(activeKey, systemPrompt, userContent);
+        }
+
+        async function runAnalysis() {
+            const sourceText = document.getElementById('source-text').value.trim();
+            if (!sourceText) {
+                showToast('Cole um texto ou carregue um arquivo antes de iniciar.', 'error');
+                document.getElementById('source-text').focus();
+                return;
+            }
+
+            if (!getActiveApiKey()) {
+                openSettingsModal(true);
+                showToast('Cole sua chave da API Gemini para iniciar.', 'info');
+                return;
+            }
+
+            const words = document.getElementById('metric-words').textContent;
+            const chars = document.getElementById('metric-chars').textContent;
+            const laudas = document.getElementById('metric-laudas').textContent;
+            const genre = document.getElementById('genre-select').value;
+
+            // Atualizar UI para estado de carregamento
+            const btnAnalyze = document.getElementById('btn-analyze');
+            btnAnalyze.disabled = true;
+            btnAnalyze.classList.add('opacity-70', 'cursor-not-allowed');
+
+            document.getElementById('empty-state').classList.add('hidden');
+            document.getElementById('result-content').classList.add('hidden');
+            document.getElementById('result-actions').classList.add('hidden');
+            document.getElementById('loading-state').classList.remove('hidden');
+
+            document.getElementById('loading-title').textContent = currentMode === 'triage' 
+                ? 'Diagnosticando complexidade e esforço...' 
+                : 'Executando leitura crítica e revisão...';
+
+            // Em telas menores, rolar suavemente até a área de resultado
+            if (window.innerWidth < 1024) {
+                document.getElementById('loading-state').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+
+            try {
+                const systemPrompt = buildSystemPrompt(currentMode, genre);
+                const userPayload = `[METADADOS DO DOCUMENTO: ${words} palavras | ${chars} caracteres | ${laudas} laudas padrão de 1.250 caracteres]\n\nTEXTO PARA ANÁLISE:\n"""\n${sourceText}\n"""`;
+
+                const markdownOutput = await callGeminiAPI(systemPrompt, userPayload);
+                lastMarkdownResult = markdownOutput;
+
+                // Renderizar Markdown com segurança
+                const resultContainer = document.getElementById('result-content');
+                resultContainer.innerHTML = marked.parse(markdownOutput);
+
+                document.getElementById('loading-state').classList.add('hidden');
+                resultContainer.classList.remove('hidden');
+                document.getElementById('result-actions').classList.remove('hidden');
+
+                // Salvar no histórico local
+                saveToHistory(currentMode, genre, sourceText, markdownOutput, words, laudas);
+                showToast('Análise concluída com sucesso!', 'success');
+
+            } catch (error) {
+                console.error(error);
+                document.getElementById('loading-state').classList.add('hidden');
+                document.getElementById('empty-state').classList.remove('hidden');
+                showToast(error.message || 'Ocorreu um erro ao processar o texto.', 'error');
+            } finally {
+                btnAnalyze.disabled = false;
+                btnAnalyze.classList.remove('opacity-70', 'cursor-not-allowed');
+            }
+        }
+
+        // =========================================================================
+        // MODAL DE CONFIGURAÇÃO DA API / PRIMEIRO ACESSO
+        // =========================================================================
+        function openSettingsModal(isFirstAccess = false) {
+            const modal = document.getElementById('settings-modal');
+            const badge = document.getElementById('settings-badge');
+            const title = document.getElementById('settings-modal-title');
+            const desc = document.getElementById('settings-modal-desc');
+            const input = document.getElementById('custom-api-key');
+
+            const savedKey = getSavedApiKey();
+            if (savedKey && !input.value) {
+                input.value = savedKey;
+            }
+
+            if (isFirstAccess && !savedKey) {
+                badge.textContent = "Primeiro Acesso Neste Aparelho";
+                title.textContent = "Bem-vinda ao Estúdio Editorial IA";
+                desc.textContent = "Para começar a usar neste celular ou notebook, cole sua chave da API Gemini, teste a conexão e salve. Ela ficará guardada apenas neste navegador.";
+            } else {
+                badge.textContent = "Configuração do Aparelho";
+                title.textContent = "Conectar Chave da API Gemini";
+                desc.textContent = "Gerencie a chave salva neste navegador. Se trocar de aparelho ou limpar o cache, basta colá-la novamente aqui.";
+            }
+
+            resetConnectionFeedback();
+            modal.classList.remove('hidden');
+            setTimeout(() => input.focus(), 50);
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        function toggleApiKeyVisibility() {
+            const input = document.getElementById('custom-api-key');
+            const icon = document.getElementById('toggle-key-icon');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.className = 'ph ph-eye-slash text-lg';
+            } else {
+                input.type = 'password';
+                icon.className = 'ph ph-eye text-lg';
+            }
+        }
+
+        function resetConnectionFeedback() {
+            const feedback = document.getElementById('api-test-feedback');
+            feedback.classList.add('hidden');
+            feedback.textContent = '';
+        }
+
+        function showConnectionFeedback(message, status) {
+            const feedback = document.getElementById('api-test-feedback');
+            feedback.classList.remove('hidden');
+
+            if (status === 'success') {
+                feedback.className = "rounded-xl p-3 text-xs font-medium border bg-emerald-50 border-emerald-200 text-emerald-900 flex items-start gap-2";
+                feedback.innerHTML = `<i class="ph-fill ph-check-circle text-base text-emerald-700 shrink-0 mt-0.5"></i><span>${message}</span>`;
+            } else if (status === 'error') {
+                feedback.className = "rounded-xl p-3 text-xs font-medium border bg-red-50 border-red-200 text-red-900 flex items-start gap-2";
+                feedback.innerHTML = `<i class="ph-fill ph-warning-circle text-base text-red-700 shrink-0 mt-0.5"></i><span>${message}</span>`;
+            } else {
+                feedback.className = "rounded-xl p-3 text-xs font-medium border bg-paper-100 border-paper-300 text-forest-950 flex items-start gap-2";
+                feedback.innerHTML = `<i class="ph ph-spinner animate-spin text-base text-terracotta-600 shrink-0 mt-0.5"></i><span>${message}</span>`;
+            }
+        }
+
+        async function testApiConnection() {
+            const key = document.getElementById('custom-api-key').value.trim();
+            if (!key) {
+                showConnectionFeedback('Cole a chave da API Gemini antes de testar.', 'error');
+                document.getElementById('custom-api-key').focus();
+                return;
+            }
+
+            const btn = document.getElementById('btn-test-connection');
+            const btnText = document.getElementById('btn-test-text');
+            const btnIcon = document.getElementById('btn-test-icon');
+
+            btn.disabled = true;
+            btnText.textContent = 'Testando...';
+            btnIcon.className = 'ph ph-spinner animate-spin text-sm text-terracotta-600';
+            showConnectionFeedback('Conectando com a API Gemini...', 'loading');
+
+            try {
+                await requestGeminiContent(
+                    key,
+                    'Responda apenas com a palavra OK.',
+                    'Teste de conexão',
+                    16
+                );
+                showConnectionFeedback('Conexão validada com sucesso! Sua chave Gemini está pronta para uso.', 'success');
+            } catch (err) {
+                showConnectionFeedback(err.message || 'Não foi possível validar a chave. Confira se ela foi copiada por inteiro.', 'error');
+            } finally {
+                btn.disabled = false;
+                btnText.textContent = 'Testar conexão';
+                btnIcon.className = 'ph-bold ph-plugs-connected text-sm text-terracotta-600';
+            }
+        }
+
+        function saveAndStart() {
+            const val = document.getElementById('custom-api-key').value.trim();
+            if (!val) {
+                showConnectionFeedback('Cole uma chave válida da API Gemini para salvar.', 'error');
+                document.getElementById('custom-api-key').focus();
+                return;
+            }
+
+            localStorage.setItem('estudio_gemini_api_key', val);
+            updateApiStatusUI();
+            closeSettingsModal();
+            showToast('Chave salva neste aparelho! Pronta para começar.', 'success');
+        }
+
+        function clearApiKey() {
+            document.getElementById('custom-api-key').value = '';
+            localStorage.removeItem('estudio_gemini_api_key');
+            resetConnectionFeedback();
+            updateApiStatusUI();
+            showToast('Chave removida deste navegador.', 'info');
+        }
+
+        // =========================================================================
+        // SISTEMA DE NOTIFICAÇÃO TOAST (SEM ALERT)
+        // =========================================================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            let bgClass = 'bg-forest-900 text-paper-50 border-forest-800';
+            let iconClass = 'ph-info text-terracotta-500';
+            
+            if (type === 'success') {
+                bgClass = 'bg-emerald-900 text-white border-emerald-700';
+                iconClass = 'ph-check-circle text-emerald-300';
+            } else if (type === 'error') {
+                bgClass = 'bg-red-900 text-white border-red-700';
+                iconClass = 'ph-warning-circle text-red-300';
+            }
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl border shadow-lg text-xs sm:text-sm font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${bgClass}`;
+            toast.innerHTML = `<i class="ph-fill ${iconClass} text-lg shrink-0"></i><span>${message}</span>`;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
